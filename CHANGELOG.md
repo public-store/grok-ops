@@ -1,0 +1,19 @@
+# Changelog
+
+All notable changes to this project are documented here.
+Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
+versioning follows [SemVer](https://semver.org/).
+
+## [0.1.0] - 2026-12-05
+
+### Added
+- `grok-ops diagnose <logfile|->` — diagnose a log file or stdin.
+- `grok-ops explain "<error>"` — explain a single error message.
+- xAI Grok API client (`https://api.x.ai/v1/chat/completions`, stdlib only,
+  key from `XAI_API_KEY`, default model `grok-4`, `--model` override).
+- Offline heuristic engine with 12 rules: OOM, connection refused,
+  permission denied, no space left, address already in use, segfault,
+  timeout, HTTP 502, HTTP 404, certificate expired, too many open files, DNS.
+- `--offline`, `--dry-run` and `--json` flags; automatic offline fallback
+  when no API key is present or the API call fails.
+- Test suite (pytest), GitHub Actions CI for Python 3.10–3.12, examples.

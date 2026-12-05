@@ -1,0 +1,96 @@
+# grok-ops
+
+[![CI](https://github.com/public-store/grok-ops/actions/workflows/ci.yml/badge.svg)](https://github.com/public-store/grok-ops/actions/workflows/ci.yml)
+[![Python](https://img.shields.io/badge/python-3.10%2B-blue)](https://www.python.org/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+
+**Diagnose ops logs and errors with the xAI Grok API — and keep working when you have no API key.**
+
+`grok-ops` is a small, dependency-free Python CLI for developers and SREs.
+Feed it a log file (or a single error message) and it returns the likely
+**root cause**, a **severity**, and **concrete remediation steps and commands**.
+
+- **Online mode** — sends the log to Grok (`https://api.x.ai/v1/chat/completions`,
+  OpenAI-compatible) for a full AI diagnosis.
+- **Offline mode** — a built-in heuristic rule engine (OOM, disk full,
+  connection refused, permission denied, port in use, segfault, timeouts,
+  502s, expired certificates, too many open files, DNS failures, …) that
+  needs **no key and no network**, so it works in CI, on air-gapped hosts,
+  and during an outage — exactly when you need it most.
+
+## Installation
+
+```bash
+pip install grok-ops        # once published
+# or from source:
+git clone https://github.com/public-store/grok-ops.git
+cd grok-ops && pip install -e .
+```
+
+No runtime dependencies beyond the Python 3.10+ standard library.
+
+## Usage
+
+```bash
+export XAI_API_KEY="xai-..."          # optional — omit for offline mode
+
+# Diagnose a log file with Grok
+grok-ops diagnose /var/log/nginx/error.log
+
+# Diagnose from stdin
+journalctl -u myservice -n 200 --no-pager | grok-ops diagnose -
+
+# Explain a single error
+grok-ops explain "connect() failed (111: Connection refused) while connecting to upstream"
+
+# Force offline heuristic mode
+grok-ops diagnose examples/oom-killer.log --offline
+
+# Machine-readable output
+grok-ops diagnose app.log --offline --json
+
+# Preview the API request without sending it
+grok-ops diagnose app.log --dry-run
+
+# Use a different model
+grok-ops diagnose app.log --model grok-4-fast
+```
+
+Example offline output:
+
+```text
+grok-ops diagnosis for examples/oom-killer.log
+============================================================
+[1] Out of memory (OOM)  (severity: critical, rule: oom)
+    Root cause: A process exceeded available RAM/swap and the kernel OOM killer (or the allocator) terminated it.
+    Evidence:
+      ... Out of memory: Killed process 2841 (python3) ...
+    Suggested fixes:
+      - Check memory usage: `free -h` and `ps aux --sort=-%mem | head`
+      ...
+```
+
+## Offline mode
+
+Offline mode activates automatically when `XAI_API_KEY` is not set, or
+explicitly with `--offline`. It runs 12 curated rules derived from real
+production incidents. Findings are sorted by severity and include the
+matching log lines as evidence plus copy-pasteable fix commands.
+
+## Roadmap
+
+- [x] v0.1.0 — CLI, Grok client, offline heuristic engine (12 rules), JSON output
+- [ ] Streaming / follow mode (`grok-ops diagnose -f`)
+- [ ] More rules: kernel panics, RAID/md, Kubernetes CrashLoopBackOff events
+- [ ] `grok-ops triage` — batch-diagnose a whole directory of logs
+- [ ] Optional redaction of IPs, tokens and hostnames before sending to the API
+- [ ] Publish to PyPI
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Bug reports with a sample log line
+that was misdiagnosed are especially welcome — they become new rules/tests.
+
+## License
+
+MIT — see [LICENSE](LICENSE).

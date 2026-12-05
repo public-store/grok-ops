@@ -1,0 +1,3 @@
+2026/12/02 11:02:31 [crit] 812#812: *1042 open() "/var/cache/nginx/proxy/3/02/abc" failed (28: No space left on device) while reading upstream
+2026/12/02 11:02:31 [error] 812#812: *1042 upstream prematurely closed connection while reading response header from upstream, client: 10.0.0.5, request: "GET /api/report HTTP/1.1", upstream: "http://127.0.0.1:8000/api/report"
+2026/12/02 11:02:32 [error] 812#812: *1043 connect() failed (111: Connection refused) while connecting to upstream, request: "GET /health HTTP/1.1"
