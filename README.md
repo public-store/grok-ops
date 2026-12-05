@@ -40,6 +40,10 @@ grok-ops diagnose /var/log/nginx/error.log
 # Diagnose from stdin
 journalctl -u myservice -n 200 --no-pager | grok-ops diagnose -
 
+# Collect systemd journal logs directly and diagnose them
+grok-ops collect --unit myservice --lines 200 --since "1h ago" --offline
+grok-ops collect --unit nginx --priority err --offline --json
+
 # Explain a single error
 grok-ops explain "connect() failed (111: Connection refused) while connecting to upstream"
 
@@ -80,6 +84,7 @@ matching log lines as evidence plus copy-pasteable fix commands.
 ## Roadmap
 
 - [x] v0.1.0 — CLI, Grok client, offline heuristic engine (12 rules), JSON output
+- [x] `grok-ops collect` — journalctl collector (`--unit`, `--lines`, `--since`, `--priority`)
 - [ ] Streaming / follow mode (`grok-ops diagnose -f`)
 - [ ] More rules: kernel panics, RAID/md, Kubernetes CrashLoopBackOff events
 - [ ] `grok-ops triage` — batch-diagnose a whole directory of logs

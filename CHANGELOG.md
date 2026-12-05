@@ -4,6 +4,15 @@ All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- `grok-ops collect --unit <service> [--lines N] [--since ...] [--priority ...]`
+  — collect systemd journal logs via journalctl and diagnose them directly,
+  with the same `--offline` / `--json` / `--dry-run` / `--model` flags.
+  Missing journalctl or a failed collection exits with status 2 and a clear
+  error instead of an empty diagnosis.
+
 ## [0.1.0] - 2026-12-05
 
 ### Added

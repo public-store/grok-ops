@@ -5,7 +5,8 @@ import argparse
 import json
 import sys
 
-from . import __version__, client
+from . import __version__, client, collectors
+from .collectors import JournalctlError
 from .heuristics import Finding, diagnose_text
 
 
@@ -86,11 +87,31 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("--dry-run", action="store_true", help="show the request summary without sending it")
         p.add_argument("--json", action="store_true", help="output JSON")
         p.add_argument("--model", default=client.DEFAULT_MODEL, help=f"Grok model (default: {client.DEFAULT_MODEL})")
+
+    c = sub.add_parser("collect", help="Collect systemd journal logs and diagnose them")
+    c.add_argument("--unit", "-u", default=None, help="systemd unit to collect (e.g. nginx)")
+    c.add_argument("--lines", "-n", type=int, default=200, help="recent lines to fetch (default: 200)")
+    c.add_argument("--since", default=None, help="time window, e.g. '1h ago'")
+    c.add_argument("--priority", "-p", default=None, help="syslog priority, e.g. err")
+    c.add_argument("--offline", action="store_true", help="force offline heuristic mode")
+    c.add_argument("--dry-run", action="store_true", help="show the request summary without sending it")
+    c.add_argument("--json", action="store_true", help="output JSON")
+    c.add_argument("--model", default=client.DEFAULT_MODEL, help=f"Grok model (default: {client.DEFAULT_MODEL})")
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.command == "collect":
+        try:
+            text = collectors.collect_journalctl(
+                unit=args.unit, lines=args.lines, since=args.since, priority=args.priority
+            )
+        except (JournalctlError, ValueError) as e:
+            print(f"error: cannot collect journal logs: {e}", file=sys.stderr)
+            return 2
+        label = f"journalctl -u {args.unit}" if args.unit else "journalctl"
+        return _run_analysis(text, args, label)
     if args.command == "diagnose":
         try:
             text = _read_input(args.input)
