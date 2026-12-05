@@ -6,7 +6,7 @@ import json
 import sys
 
 from . import __version__, client, collectors
-from .collectors import JournalctlError
+from .collectors import JournalctlError, KubectlError
 from .heuristics import Finding, diagnose_text
 
 
@@ -88,8 +88,12 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("--json", action="store_true", help="output JSON")
         p.add_argument("--model", default=client.DEFAULT_MODEL, help=f"Grok model (default: {client.DEFAULT_MODEL})")
 
-    c = sub.add_parser("collect", help="Collect systemd journal logs and diagnose them")
+    c = sub.add_parser("collect", help="Collect systemd journal or Kubernetes pod logs and diagnose them")
     c.add_argument("--unit", "-u", default=None, help="systemd unit to collect (e.g. nginx)")
+    c.add_argument("--pod", default=None, help="Kubernetes pod to collect logs from (uses kubectl logs)")
+    c.add_argument("--namespace", default=None, help="Kubernetes namespace for --pod")
+    c.add_argument("--container", "-c", default=None, help="container name for --pod")
+    c.add_argument("--previous", action="store_true", help="with --pod, fetch the previous (terminated) container's logs")
     c.add_argument("--lines", "-n", type=int, default=200, help="recent lines to fetch (default: 200)")
     c.add_argument("--since", default=None, help="time window, e.g. '1h ago'")
     c.add_argument("--priority", "-p", default=None, help="syslog priority, e.g. err")
@@ -103,6 +107,22 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "collect":
+        if args.pod:
+            try:
+                text = collectors.collect_kubectl(
+                    pod=args.pod,
+                    namespace=args.namespace,
+                    container=args.container,
+                    lines=args.lines,
+                    previous=args.previous,
+                )
+            except (KubectlError, ValueError) as e:
+                print(f"error: cannot collect kubernetes logs: {e}", file=sys.stderr)
+                return 2
+            label = f"kubectl logs {args.pod}"
+            if args.namespace:
+                label += f" -n {args.namespace}"
+            return _run_analysis(text, args, label)
         try:
             text = collectors.collect_journalctl(
                 unit=args.unit, lines=args.lines, since=args.since, priority=args.priority

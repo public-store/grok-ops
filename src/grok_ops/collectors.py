@@ -47,3 +47,49 @@ def collect_journalctl(
         detail = (proc.stderr or "").strip()
         raise JournalctlError(f"journalctl exited with status {proc.returncode}" + (f": {detail}" if detail else ""))
     return proc.stdout
+
+
+class KubectlError(Exception):
+    """kubectl is unavailable, failed, or returned no usable output."""
+
+
+def collect_kubectl(
+    pod: str,
+    namespace: str | None = None,
+    container: str | None = None,
+    lines: int = 200,
+    previous: bool = False,
+    timeout: int = 30,
+) -> str:
+    """Collect pod logs via ``kubectl logs``.
+
+    Args:
+        pod: pod name (required).
+        namespace: Kubernetes namespace (``-n``), or None for the default.
+        container: container name (``-c``), or None for a single-container pod.
+        lines: how many recent lines to fetch (``--tail``).
+        previous: fetch the previous (terminated) container instance
+            (``--previous``) — the one you want after a crash loop.
+        timeout: seconds to wait for kubectl before giving up.
+    """
+    if not pod:
+        raise ValueError("pod is required")
+    if lines <= 0:
+        raise ValueError("lines must be a positive integer")
+    argv = ["kubectl", "logs", pod, "--tail", str(lines)]
+    if namespace:
+        argv += ["-n", namespace]
+    if container:
+        argv += ["-c", container]
+    if previous:
+        argv += ["--previous"]
+    try:
+        proc = subprocess.run(argv, capture_output=True, text=True, timeout=timeout)
+    except FileNotFoundError as e:
+        raise KubectlError("kubectl is not available on this host") from e
+    except subprocess.TimeoutExpired as e:
+        raise KubectlError(f"kubectl timed out after {timeout}s") from e
+    if proc.returncode != 0:
+        detail = (proc.stderr or "").strip()
+        raise KubectlError(f"kubectl exited with status {proc.returncode}" + (f": {detail}" if detail else ""))
+    return proc.stdout

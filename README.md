@@ -44,6 +44,10 @@ journalctl -u myservice -n 200 --no-pager | grok-ops diagnose -
 grok-ops collect --unit myservice --lines 200 --since "1h ago" --offline
 grok-ops collect --unit nginx --priority err --offline --json
 
+# Collect Kubernetes pod logs directly and diagnose them
+grok-ops collect --pod web-abc --namespace prod --lines 200 --offline
+grok-ops collect --pod web-abc --container app --previous --offline --json
+
 # Explain a single error
 grok-ops explain "connect() failed (111: Connection refused) while connecting to upstream"
 

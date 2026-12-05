@@ -7,6 +7,12 @@ versioning follows [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `grok-ops collect --pod <name> [--namespace ns] [--container c] [--previous]`
+  — collect Kubernetes pod logs via `kubectl logs` and diagnose them directly,
+  with the same `--offline` / `--json` / `--dry-run` / `--model` flags.
+  `--previous` fetches the terminated container's logs (crash loops).
+  Missing kubectl or a failed collection exits with status 2 and a clear
+  error instead of an empty diagnosis.
 - `grok-ops collect --unit <service> [--lines N] [--since ...] [--priority ...]`
   — collect systemd journal logs via journalctl and diagnose them directly,
   with the same `--offline` / `--json` / `--dry-run` / `--model` flags.
