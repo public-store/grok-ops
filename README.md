@@ -48,6 +48,10 @@ grok-ops collect --unit nginx --priority err --offline --json
 grok-ops collect --pod web-abc --namespace prod --lines 200 --offline
 grok-ops collect --pod web-abc --container app --previous --offline --json
 
+# Correlate findings across several logs (same rule in 2+ files = one shared cause)
+grok-ops correlate /var/log/nginx/error.log /var/log/app/app.log --offline
+grok-ops correlate a.log b.log c.log --offline --json
+
 # Explain a single error
 grok-ops explain "connect() failed (111: Connection refused) while connecting to upstream"
 
@@ -89,6 +93,9 @@ matching log lines as evidence plus copy-pasteable fix commands.
 
 - [x] v0.1.0 — CLI, Grok client, offline heuristic engine (12 rules), JSON output
 - [x] `grok-ops collect` — journalctl collector (`--unit`, `--lines`, `--since`, `--priority`)
+- [x] `grok-ops correlate` — multi-log correlation: diagnose several log
+  files and merge rules that fire in two or more of them into one shared
+  finding, with per-source evidence and worst severity
 - [ ] Streaming / follow mode (`grok-ops diagnose -f`)
 - [ ] More rules: kernel panics, RAID/md, Kubernetes CrashLoopBackOff events
 - [ ] `grok-ops triage` — batch-diagnose a whole directory of logs

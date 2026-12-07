@@ -7,6 +7,7 @@ import sys
 
 from . import __version__, client, collectors
 from .collectors import JournalctlError, KubectlError
+from .correlation import correlate
 from .heuristics import Finding, diagnose_text
 
 
@@ -28,6 +29,27 @@ def _format_text(findings: list[Finding], source_label: str) -> str:
         if f.fixes:
             out.append("    Suggested fixes:")
             out.extend(f"      - {fix}" for fix in f.fixes)
+        out.append("")
+    return "\n".join(out).rstrip() + "\n"
+
+
+def _format_correlations(correlations, findings_by_source) -> str:
+    out = ["grok-ops correlation across "
+           f"{len(findings_by_source)} log source(s)", "=" * 60]
+    if not correlations:
+        out.append("No shared findings: no rule fired in more than one log.")
+        out.append("Diagnose the files individually for their own findings.")
+        return "\n".join(out) + "\n"
+    for i, c in enumerate(correlations, 1):
+        out.append(f"[{i}] {c.title}  (severity: {c.severity}, rule: {c.rule_id})")
+        out.append(f"    Seen in: {', '.join(c.sources)}")
+        out.append(f"    Root cause: {c.root_cause}")
+        for source in c.sources:
+            out.append(f"    Evidence ({source}):")
+            out.extend(f"      {line}" for line in c.evidence_by_source.get(source, []))
+        if c.fixes:
+            out.append("    Suggested fixes:")
+            out.extend(f"      - {fix}" for fix in c.fixes)
         out.append("")
     return "\n".join(out).rstrip() + "\n"
 
@@ -75,6 +97,69 @@ def _run_analysis(text: str, args, source_label: str) -> int:
     return 0
 
 
+def _run_correlate(args) -> int:
+    if len(args.inputs) < 2:
+        print("error: correlate needs at least two log files", file=sys.stderr)
+        return 2
+    findings_by_source: dict[str, list[Finding]] = {}
+    for path in args.inputs:
+        try:
+            text = _read_input(path)
+        except OSError as e:
+            print(f"error: cannot read {path}: {e}", file=sys.stderr)
+            return 2
+        findings_by_source[path] = diagnose_text(text)
+    correlations = correlate(findings_by_source)
+
+    use_offline = args.offline or client.get_api_key() is None
+    if args.json:
+        payload: dict = {
+            "sources": list(findings_by_source),
+            "mode": "offline" if use_offline else "grok",
+            "model": None if use_offline else args.model,
+            "per_source": {s: [f.to_dict() for f in fs] for s, fs in findings_by_source.items()},
+            "correlations": [c.to_dict() for c in correlations],
+        }
+        if not use_offline and correlations:
+            prompt = (
+                "Correlated ops findings across several logs (same rule fired "
+                "in multiple sources). Give the most likely shared root cause, "
+                "severity, and concrete remediation steps:\n"
+                + "\n".join(
+                    f"- {c.title} ({c.severity}) in {', '.join(c.sources)}: {c.root_cause}"
+                    for c in correlations
+                )
+            )
+            try:
+                payload["diagnosis"] = client.chat(prompt or "No shared findings.", model=args.model)
+            except client.GrokError as e:
+                print(f"error: {e}; falling back to offline mode", file=sys.stderr)
+                payload["mode"] = "offline"
+                payload["model"] = None
+        print(json.dumps(payload, indent=2, ensure_ascii=False))
+        return 0
+
+    sys.stdout.write(_format_correlations(correlations, findings_by_source))
+    if not use_offline and correlations:
+        prompt = (
+            "Correlated ops findings across several logs (same rule fired in "
+            "multiple sources). Give the most likely shared root cause, "
+            "severity, and concrete remediation steps:\n"
+            + "\n".join(
+                f"- {c.title} ({c.severity}) in {', '.join(c.sources)}: {c.root_cause}"
+                for c in correlations
+            )
+        )
+        try:
+            answer = client.chat(prompt or "No shared findings.", model=args.model)
+        except client.GrokError as e:
+            print(f"error: {e}; falling back to offline mode", file=sys.stderr)
+            return 0
+        print(f"Grok correlation ({args.model}):\n")
+        print(answer)
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="grok-ops", description="Diagnose ops logs and errors with the xAI Grok API (offline mode included).")
     parser.add_argument("--version", action="version", version=f"grok-ops {__version__}")
@@ -87,6 +172,12 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("--dry-run", action="store_true", help="show the request summary without sending it")
         p.add_argument("--json", action="store_true", help="output JSON")
         p.add_argument("--model", default=client.DEFAULT_MODEL, help=f"Grok model (default: {client.DEFAULT_MODEL})")
+
+    corr = sub.add_parser("correlate", help="Diagnose several log files and merge findings shared across them")
+    corr.add_argument("inputs", nargs="+", help="two or more log file paths")
+    corr.add_argument("--offline", action="store_true", help="force offline heuristic mode")
+    corr.add_argument("--json", action="store_true", help="output JSON")
+    corr.add_argument("--model", default=client.DEFAULT_MODEL, help=f"Grok model (default: {client.DEFAULT_MODEL})")
 
     c = sub.add_parser("collect", help="Collect systemd journal or Kubernetes pod logs and diagnose them")
     c.add_argument("--unit", "-u", default=None, help="systemd unit to collect (e.g. nginx)")
@@ -132,6 +223,8 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         label = f"journalctl -u {args.unit}" if args.unit else "journalctl"
         return _run_analysis(text, args, label)
+    if args.command == "correlate":
+        return _run_correlate(args)
     if args.command == "diagnose":
         try:
             text = _read_input(args.input)

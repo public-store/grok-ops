@@ -7,6 +7,13 @@ versioning follows [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `grok-ops correlate <log1> <log2> [...] [--offline] [--json] [--model ...]`
+  — multi-log correlation: diagnose several log files with the offline
+  heuristic engine and merge any rule that fires in two or more of them
+  into one shared finding (worst severity wins, evidence kept per source);
+  with an `XAI_API_KEY` set it also asks Grok for a cross-log root-cause
+  summary. A rule seen in only one file, and the `unknown` placeholder,
+  never correlate. Fewer than two files, or an unreadable file, exits 2.
 - `grok-ops collect --pod <name> [--namespace ns] [--container c] [--previous]`
   — collect Kubernetes pod logs via `kubectl logs` and diagnose them directly,
   with the same `--offline` / `--json` / `--dry-run` / `--model` flags.
