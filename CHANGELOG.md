@@ -7,6 +7,12 @@ versioning follows [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `grok-ops postmortem <log1> [log2 ...] [--service ...] [--title ...] [--output ...] [--offline] [--json] [--model ...]`
+  — incident postmortem generator: Markdown summary, root causes sorted by
+  severity (shared findings first via correlate), timeline from the first
+  matching evidence lines (leading timestamps extracted), and deduplicated
+  action items from each finding's fixes; with an `XAI_API_KEY` set it also
+  asks Grok for a narrative analysis section. An unreadable file exits 2.
 - `grok-ops correlate <log1> <log2> [...] [--offline] [--json] [--model ...]`
   — multi-log correlation: diagnose several log files with the offline
   heuristic engine and merge any rule that fires in two or more of them

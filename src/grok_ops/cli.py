@@ -9,6 +9,7 @@ from . import __version__, client, collectors
 from .collectors import JournalctlError, KubectlError
 from .correlation import correlate
 from .heuristics import Finding, diagnose_text
+from .postmortem import build_postmortem, render_markdown
 
 
 def _read_input(source: str) -> str:
@@ -160,6 +161,61 @@ def _run_correlate(args) -> int:
     return 0
 
 
+def _run_postmortem(args) -> int:
+    if not args.inputs:
+        print("error: postmortem needs at least one log file", file=sys.stderr)
+        return 2
+    findings_by_source: dict[str, list[Finding]] = {}
+    for path in args.inputs:
+        try:
+            text = _read_input(path)
+        except OSError as e:
+            print(f"error: cannot read {path}: {e}", file=sys.stderr)
+            return 2
+        findings_by_source[path] = diagnose_text(text)
+    doc = build_postmortem(
+        findings_by_source, title=args.title, service=args.service
+    )
+
+    use_offline = args.offline or client.get_api_key() is None
+    if not use_offline:
+        prompt = (
+            "Write an incident postmortem from these correlated ops findings. "
+            "Cover: what happened, the most likely root cause, impact, and "
+            "prevention. Keep it concise and concrete:\n"
+            + "\n".join(
+                f"- {f.title} ({f.severity}) in {source}: {f.root_cause}"
+                for source, findings in findings_by_source.items()
+                for f in findings
+                if f.rule_id != "unknown"
+            )
+        )
+        try:
+            doc.grok_analysis = client.chat(prompt, model=args.model)
+        except client.GrokError as e:
+            print(f"error: {e}; falling back to offline mode", file=sys.stderr)
+
+    if args.json:
+        payload = doc.to_dict()
+        payload["mode"] = "offline" if use_offline else "grok"
+        payload["model"] = None if use_offline else args.model
+        payload["markdown"] = render_markdown(doc)
+        rendered = json.dumps(payload, indent=2, ensure_ascii=False)
+    else:
+        rendered = render_markdown(doc)
+    if args.output:
+        try:
+            with open(args.output, "w", encoding="utf-8") as fh:
+                fh.write(rendered)
+        except OSError as e:
+            print(f"error: cannot write {args.output}: {e}", file=sys.stderr)
+            return 2
+        print(f"wrote postmortem to {args.output}")
+        return 0
+    sys.stdout.write(rendered)
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="grok-ops", description="Diagnose ops logs and errors with the xAI Grok API (offline mode included).")
     parser.add_argument("--version", action="version", version=f"grok-ops {__version__}")
@@ -178,6 +234,15 @@ def build_parser() -> argparse.ArgumentParser:
     corr.add_argument("--offline", action="store_true", help="force offline heuristic mode")
     corr.add_argument("--json", action="store_true", help="output JSON")
     corr.add_argument("--model", default=client.DEFAULT_MODEL, help=f"Grok model (default: {client.DEFAULT_MODEL})")
+
+    pm = sub.add_parser("postmortem", help="Generate a Markdown incident postmortem from one or more log files")
+    pm.add_argument("inputs", nargs="+", help="one or more log file paths")
+    pm.add_argument("--title", default=None, help="postmortem title (default: Postmortem: <service> or Postmortem)")
+    pm.add_argument("--service", default=None, help="service name used in the default title")
+    pm.add_argument("--output", "-o", default=None, help="write the postmortem to this file instead of stdout")
+    pm.add_argument("--offline", action="store_true", help="force offline heuristic mode")
+    pm.add_argument("--json", action="store_true", help="output JSON")
+    pm.add_argument("--model", default=client.DEFAULT_MODEL, help=f"Grok model (default: {client.DEFAULT_MODEL})")
 
     c = sub.add_parser("collect", help="Collect systemd journal or Kubernetes pod logs and diagnose them")
     c.add_argument("--unit", "-u", default=None, help="systemd unit to collect (e.g. nginx)")
@@ -225,6 +290,8 @@ def main(argv: list[str] | None = None) -> int:
         return _run_analysis(text, args, label)
     if args.command == "correlate":
         return _run_correlate(args)
+    if args.command == "postmortem":
+        return _run_postmortem(args)
     if args.command == "diagnose":
         try:
             text = _read_input(args.input)

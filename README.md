@@ -52,6 +52,10 @@ grok-ops collect --pod web-abc --container app --previous --offline --json
 grok-ops correlate /var/log/nginx/error.log /var/log/app/app.log --offline
 grok-ops correlate a.log b.log c.log --offline --json
 
+# Generate a Markdown incident postmortem from one or more logs
+grok-ops postmortem /var/log/app/app.log --offline --service worker
+grok-ops postmortem a.log b.log --offline --output postmortem.md --json
+
 # Explain a single error
 grok-ops explain "connect() failed (111: Connection refused) while connecting to upstream"
 
@@ -96,6 +100,10 @@ matching log lines as evidence plus copy-pasteable fix commands.
 - [x] `grok-ops correlate` — multi-log correlation: diagnose several log
   files and merge rules that fire in two or more of them into one shared
   finding, with per-source evidence and worst severity
+- [x] `grok-ops postmortem` — incident postmortem generator: Markdown
+  summary, root causes (shared findings first), timeline from first
+  evidence lines, and deduplicated action items; with an API key it also
+  asks Grok for a narrative analysis section
 - [ ] Streaming / follow mode (`grok-ops diagnose -f`)
 - [ ] More rules: kernel panics, RAID/md, Kubernetes CrashLoopBackOff events
 - [ ] `grok-ops triage` — batch-diagnose a whole directory of logs
