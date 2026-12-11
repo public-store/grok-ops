@@ -7,6 +7,9 @@ versioning follows [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Three offline heuristic rules (15 total): `kernel-panic` (critical),
+  `raid-degraded` (high — md/RAID array degraded or member failed), and
+  `k8s-crashloop` (high — CrashLoopBackOff / back-off restarting).
 - `grok-ops postmortem <log1> [log2 ...] [--service ...] [--title ...] [--output ...] [--offline] [--json] [--model ...]`
   — incident postmortem generator: Markdown summary, root causes sorted by
   severity (shared findings first via correlate), timeline from the first

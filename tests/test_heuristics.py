@@ -15,6 +15,9 @@ CASES = [
     ("SSL: certificate has expired", "cert-expired", "high"),
     ("accept4: too many open files", "too-many-open-files", "high"),
     ("Temporary failure in name resolution", "dns", "medium"),
+    ("Kernel panic - not syncing: Attempted to kill init!", "kernel-panic", "critical"),
+    ("md127: raid array degraded, one device failed", "raid-degraded", "high"),
+    ("pod/app-7d9f 0/1 CrashLoopBackOff 5 (2m ago) 10m", "k8s-crashloop", "high"),
 ]
 
 
@@ -44,6 +47,11 @@ def test_multiple_findings_sorted_by_severity():
 def test_404_rule():
     findings = diagnose_text("GET /missing HTTP/1.1 404")
     assert any(f.rule_id == "http-404" for f in findings)
+
+
+def test_generic_degraded_is_not_raid():
+    findings = diagnose_text("upstream service degraded, retrying")
+    assert all(f.rule_id != "raid-degraded" for f in findings)
 
 
 def test_finding_to_dict():

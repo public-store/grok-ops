@@ -144,6 +144,32 @@ RULES: list[Rule] = [
          "Check resolver config: `cat /etc/resolv.conf`",
          "Verify the record exists and has propagated: `dig <name> @1.1.1.1`"],
     ),
+    _rule(
+        "kernel-panic", "Kernel panic", "critical",
+        r"kernel panic|panic - not syncing|general protection fault|bug: unable to handle kernel",
+        "The kernel hit an unrecoverable error (driver bug, hardware fault, or memory corruption) and halted the machine.",
+        ["Capture the panic trace: `journalctl -k -b -1 | tail -100` or the pstore/crash dump in `/var/crash`",
+         "Note the first line after `Kernel panic - not syncing:` — it names the failing subsystem",
+         "Check recent kernel/driver changes and run a memory test (`memtest86+`) if panics repeat",
+         "Enable kdump so the next panic leaves a vmcore for analysis"],
+    ),
+    _rule(
+        "raid-degraded", "RAID array degraded / disk failed", "high",
+        r"(md\d+|raid).*(degraded|failed|faulty|removed)|degraded.*(md\d+|raid)|array.*degraded",
+        "A RAID/md array lost a member disk and is running without redundancy — one more failure means data loss.",
+        ["Check array state: `cat /proc/mdstat` and `mdadm --detail /dev/md<N>`",
+         "Identify the failed disk: `smartctl -a /dev/<disk>` and `dmesg -T | grep -i -E 'md|ata|scsi'`",
+         "Replace the disk, then re-add it: `mdadm --manage /dev/md<N> --add /dev/<new-disk>` and watch the resync in `/proc/mdstat`",
+         "Verify backups are current before the rebuild finishes"],
+    ),
+    _rule(
+        "k8s-crashloop", "Kubernetes CrashLoopBackOff", "high",
+        r"crashloopbackoff|back-off restarting failed container",
+        "A Kubernetes container keeps exiting and kubelet is backing off restarts — the app crashes on startup or a probe kills it.",
+        ["Read the crashed container's logs: `kubectl logs <pod> --previous` (or `grok-ops collect --pod <pod> --previous`)",
+         "Check exit code and events: `kubectl describe pod <pod>` (OOMKilled=137, config errors, probe failures)",
+         "Verify image, command/args, env, secrets/configmaps and resource limits in the pod spec"],
+    ),
 ]
 
 

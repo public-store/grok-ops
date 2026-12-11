@@ -89,7 +89,7 @@ grok-ops diagnosis for examples/oom-killer.log
 ## Offline mode
 
 Offline mode activates automatically when `XAI_API_KEY` is not set, or
-explicitly with `--offline`. It runs 12 curated rules derived from real
+explicitly with `--offline`. It runs 15 curated rules derived from real
 production incidents. Findings are sorted by severity and include the
 matching log lines as evidence plus copy-pasteable fix commands.
 
@@ -105,7 +105,7 @@ matching log lines as evidence plus copy-pasteable fix commands.
   evidence lines, and deduplicated action items; with an API key it also
   asks Grok for a narrative analysis section
 - [ ] Streaming / follow mode (`grok-ops diagnose -f`)
-- [ ] More rules: kernel panics, RAID/md, Kubernetes CrashLoopBackOff events
+- [x] More rules: kernel panics, RAID/md degraded arrays, Kubernetes CrashLoopBackOff events (15 rules total)
 - [ ] `grok-ops triage` — batch-diagnose a whole directory of logs
 - [ ] Optional redaction of IPs, tokens and hostnames before sending to the API
 - [ ] Publish to PyPI
