@@ -7,6 +7,13 @@ versioning follows [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Streaming / follow mode: `grok-ops diagnose <logfile> -f [--from-start]
+  [--poll-interval SECONDS] [--json]` — watches the file like `tail -f` and
+  reports each new offline finding as it first appears, deduplicated by rule
+  (follow mode is offline-only, no per-line API calls). `--json` emits one
+  JSON object per line; truncation/rotation resumes from the new file;
+  Ctrl-C stops with a lines/findings summary. stdin and `--dry-run` are
+  rejected with exit 2.
 - Three offline heuristic rules (15 total): `kernel-panic` (critical),
   `raid-degraded` (high — md/RAID array degraded or member failed), and
   `k8s-crashloop` (high — CrashLoopBackOff / back-off restarting).

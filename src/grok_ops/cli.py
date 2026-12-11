@@ -3,11 +3,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import signal
 import sys
 
 from . import __version__, client, collectors
 from .collectors import JournalctlError, KubectlError
 from .correlation import correlate
+from .follow import FollowDiagnoser, follow_lines
 from .heuristics import Finding, diagnose_text
 from .postmortem import build_postmortem, render_markdown
 
@@ -95,6 +97,53 @@ def _run_analysis(text: str, args, source_label: str) -> int:
     else:
         print(f"Grok diagnosis ({args.model}) for {source_label}:\n")
         print(answer)
+    return 0
+
+
+def _run_follow(args) -> int:
+    if args.input == "-":
+        print("error: --follow needs a log file path, not stdin", file=sys.stderr)
+        return 2
+    if args.dry_run:
+        print("error: --follow cannot be combined with --dry-run", file=sys.stderr)
+        return 2
+    if args.poll_interval <= 0:
+        print("error: --poll-interval must be positive", file=sys.stderr)
+        return 2
+    # Follow mode is offline-only: per-line API calls would be slow and noisy.
+    if not args.offline and client.get_api_key() is not None:
+        print("note: follow mode uses offline heuristics (no per-line API calls)",
+              file=sys.stderr)
+    diagnoser = FollowDiagnoser()
+    # A parent shell may start us with SIGINT ignored; Ctrl-C must still stop us.
+    try:
+        signal.signal(signal.SIGINT, signal.default_int_handler)
+    except (ValueError, OSError):
+        pass
+    print(f"following {args.input} — new findings as they appear, Ctrl-C to stop",
+          file=sys.stderr)
+    try:
+        for line in follow_lines(args.input, poll_interval=args.poll_interval,
+                                 from_start=args.from_start):
+            for finding in diagnoser.feed_line(line):
+                if args.json:
+                    print(json.dumps(
+                        {"source": args.input, "mode": "offline",
+                         "finding": finding.to_dict()},
+                        ensure_ascii=False), flush=True)
+                else:
+                    sys.stdout.write(_format_text([finding], args.input))
+                    sys.stdout.flush()
+    except OSError as e:
+        print(f"error: cannot read {args.input}: {e}", file=sys.stderr)
+        return 2
+    except KeyboardInterrupt:
+        pass
+    print(f"stopped: {diagnoser.lines_seen} line(s) seen, "
+          f"{diagnoser.findings_emitted} finding(s) emitted"
+          + (f" ({', '.join(diagnoser.seen_rule_ids)})"
+             if diagnoser.seen_rule_ids else ""),
+          file=sys.stderr)
     return 0
 
 
@@ -226,8 +275,15 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("input", help="log file path or - for stdin" if name == "diagnose" else "the error message text")
         p.add_argument("--offline", action="store_true", help="force offline heuristic mode")
         p.add_argument("--dry-run", action="store_true", help="show the request summary without sending it")
-        p.add_argument("--json", action="store_true", help="output JSON")
+        p.add_argument("--json", action="store_true", help="output JSON (JSON Lines with --follow)")
         p.add_argument("--model", default=client.DEFAULT_MODEL, help=f"Grok model (default: {client.DEFAULT_MODEL})")
+        if name == "diagnose":
+            p.add_argument("-f", "--follow", action="store_true",
+                           help="streaming mode: keep watching the file and report each new finding as it appears (offline heuristics)")
+            p.add_argument("--from-start", action="store_true",
+                           help="with --follow, also diagnose lines already in the file")
+            p.add_argument("--poll-interval", type=float, default=0.25,
+                           help="with --follow, seconds between checks for new lines (default: 0.25)")
 
     corr = sub.add_parser("correlate", help="Diagnose several log files and merge findings shared across them")
     corr.add_argument("inputs", nargs="+", help="two or more log file paths")
@@ -293,6 +349,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "postmortem":
         return _run_postmortem(args)
     if args.command == "diagnose":
+        if args.follow:
+            return _run_follow(args)
         try:
             text = _read_input(args.input)
         except OSError as e:

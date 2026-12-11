@@ -40,6 +40,11 @@ grok-ops diagnose /var/log/nginx/error.log
 # Diagnose from stdin
 journalctl -u myservice -n 200 --no-pager | grok-ops diagnose -
 
+# Streaming / follow mode: report each new finding as lines are appended
+# (offline heuristics, each rule reported once; Ctrl-C stops with a summary)
+grok-ops diagnose /var/log/app/app.log -f
+grok-ops diagnose /var/log/app/app.log -f --from-start --json   # JSON Lines
+
 # Collect systemd journal logs directly and diagnose them
 grok-ops collect --unit myservice --lines 200 --since "1h ago" --offline
 grok-ops collect --unit nginx --priority err --offline --json
@@ -104,7 +109,9 @@ matching log lines as evidence plus copy-pasteable fix commands.
   summary, root causes (shared findings first), timeline from first
   evidence lines, and deduplicated action items; with an API key it also
   asks Grok for a narrative analysis section
-- [ ] Streaming / follow mode (`grok-ops diagnose -f`)
+- [x] Streaming / follow mode (`grok-ops diagnose -f`) — watches a log file
+  and reports each new offline finding as it first appears (deduplicated by
+  rule, `--from-start`, `--json` emits JSON Lines, survives truncation/rotation)
 - [x] More rules: kernel panics, RAID/md degraded arrays, Kubernetes CrashLoopBackOff events (15 rules total)
 - [ ] `grok-ops triage` — batch-diagnose a whole directory of logs
 - [ ] Optional redaction of IPs, tokens and hostnames before sending to the API
