@@ -4,7 +4,7 @@ All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [SemVer](https://semver.org/).
 
-## [Unreleased]
+## [0.2.0] - 2026-12-12
 
 ### Added
 - Streaming / follow mode: `grok-ops diagnose <logfile> -f [--from-start]

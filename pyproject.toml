@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "grok-ops"
-version = "0.1.0"
+version = "0.2.0"
 description = "Diagnose ops logs and errors with the xAI Grok API, with a fully offline heuristic mode"
 readme = "README.md"
 license = { text = "MIT" }
