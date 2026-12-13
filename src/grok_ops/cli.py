@@ -12,6 +12,7 @@ from .correlation import correlate
 from .follow import FollowDiagnoser, follow_lines
 from .heuristics import Finding, diagnose_text
 from .postmortem import build_postmortem, render_markdown
+from .triage import triage_directory
 
 
 def _read_input(source: str) -> str:
@@ -265,6 +266,78 @@ def _run_postmortem(args) -> int:
     return 0
 
 
+def _format_triage(report) -> str:
+    counts = ", ".join(f"{n} {sev}" for sev, n in report.severity_counts.items())
+    out = [f"grok-ops triage for {report.directory}", "=" * 60,
+           f"Scanned {len(report.diagnosed)} file(s), "
+           f"{report.files_with_findings} with findings"
+           + (f" ({counts})" if counts else "")
+           + (f", {len(report.skipped)} skipped" if report.skipped else ""),
+           ""]
+    for result in report.files:
+        if result.error is not None:
+            out.append(f"[skipped] {result.path}: {result.error}")
+        elif result.real_findings:
+            titles = "; ".join(
+                f"{f.title} ({f.severity})" for f in result.real_findings)
+            out.append(f"[{result.worst_severity}] {result.path}: {titles}")
+        else:
+            out.append(f"[clean] {result.path}: no known pattern matched")
+    if report.correlations:
+        out.append("")
+        out.append("Shared findings across files:")
+        for c in report.correlations:
+            out.append(f"  - {c.title} ({c.severity}) in {', '.join(c.sources)}")
+    return "\n".join(out).rstrip() + "\n"
+
+
+def _run_triage(args) -> int:
+    try:
+        report = triage_directory(
+            args.directory, recursive=args.recursive, pattern=args.pattern)
+    except ValueError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    if not report.files:
+        print(f"error: no files matching {args.pattern!r} in {args.directory}"
+              + ("" if args.recursive else " (try --recursive)"),
+              file=sys.stderr)
+        return 2
+
+    use_offline = args.offline or client.get_api_key() is None
+    diagnosis = None
+    if not use_offline and report.files_with_findings:
+        prompt = (
+            "Batch triage of ops logs. Give the most likely shared root "
+            "causes, what to fix first, and concrete remediation steps:\n"
+            + "\n".join(
+                f"- {result.path}: "
+                + "; ".join(f"{f.title} ({f.severity}): {f.root_cause}"
+                            for f in result.real_findings)
+                for result in report.diagnosed if result.real_findings
+            )
+        )
+        try:
+            diagnosis = client.chat(prompt, model=args.model)
+        except client.GrokError as e:
+            print(f"error: {e}; falling back to offline mode", file=sys.stderr)
+            use_offline = True
+
+    if args.json:
+        payload = report.to_dict()
+        payload["mode"] = "offline" if use_offline else "grok"
+        payload["model"] = None if use_offline else args.model
+        if diagnosis is not None:
+            payload["diagnosis"] = diagnosis
+        print(json.dumps(payload, indent=2, ensure_ascii=False))
+        return 0
+    sys.stdout.write(_format_triage(report))
+    if diagnosis is not None:
+        print(f"\nGrok triage ({args.model}):\n")
+        print(diagnosis)
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="grok-ops", description="Diagnose ops logs and errors with the xAI Grok API (offline mode included).")
     parser.add_argument("--version", action="version", version=f"grok-ops {__version__}")
@@ -299,6 +372,14 @@ def build_parser() -> argparse.ArgumentParser:
     pm.add_argument("--offline", action="store_true", help="force offline heuristic mode")
     pm.add_argument("--json", action="store_true", help="output JSON")
     pm.add_argument("--model", default=client.DEFAULT_MODEL, help=f"Grok model (default: {client.DEFAULT_MODEL})")
+
+    tr = sub.add_parser("triage", help="Batch-diagnose a whole directory of logs, worst file first")
+    tr.add_argument("directory", help="directory containing log files")
+    tr.add_argument("-r", "--recursive", action="store_true", help="also scan subdirectories")
+    tr.add_argument("--pattern", default="*.log", help="filename glob to match (default: *.log)")
+    tr.add_argument("--offline", action="store_true", help="force offline heuristic mode")
+    tr.add_argument("--json", action="store_true", help="output JSON")
+    tr.add_argument("--model", default=client.DEFAULT_MODEL, help=f"Grok model (default: {client.DEFAULT_MODEL})")
 
     c = sub.add_parser("collect", help="Collect systemd journal or Kubernetes pod logs and diagnose them")
     c.add_argument("--unit", "-u", default=None, help="systemd unit to collect (e.g. nginx)")
@@ -348,6 +429,8 @@ def main(argv: list[str] | None = None) -> int:
         return _run_correlate(args)
     if args.command == "postmortem":
         return _run_postmortem(args)
+    if args.command == "triage":
+        return _run_triage(args)
     if args.command == "diagnose":
         if args.follow:
             return _run_follow(args)

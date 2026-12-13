@@ -4,6 +4,18 @@ All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- `grok-ops triage <directory> [--recursive] [--pattern GLOB] [--offline]
+  [--json] [--model ...]` — batch-diagnose a whole directory of logs with
+  the offline heuristic engine: files ranked worst-severity first, a
+  severity summary, rules firing across several files merged into shared
+  findings (via correlate), and binary/unreadable files skipped with a
+  reason instead of aborting the batch. With an `XAI_API_KEY` set it also
+  asks Grok what to fix first. A missing directory, or no matching files,
+  exits 2.
+
 ## [0.2.0] - 2026-12-12
 
 ### Added

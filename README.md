@@ -57,6 +57,10 @@ grok-ops collect --pod web-abc --container app --previous --offline --json
 grok-ops correlate /var/log/nginx/error.log /var/log/app/app.log --offline
 grok-ops correlate a.log b.log c.log --offline --json
 
+# Batch-triage a whole directory of logs (worst file first, shared findings merged)
+grok-ops triage /var/log/myapp --offline
+grok-ops triage /var/log --recursive --pattern '*.log' --offline --json
+
 # Generate a Markdown incident postmortem from one or more logs
 grok-ops postmortem /var/log/app/app.log --offline --service worker
 grok-ops postmortem a.log b.log --offline --output postmortem.md --json
@@ -113,7 +117,9 @@ matching log lines as evidence plus copy-pasteable fix commands.
   and reports each new offline finding as it first appears (deduplicated by
   rule, `--from-start`, `--json` emits JSON Lines, survives truncation/rotation)
 - [x] More rules: kernel panics, RAID/md degraded arrays, Kubernetes CrashLoopBackOff events (15 rules total)
-- [ ] `grok-ops triage` — batch-diagnose a whole directory of logs
+- [x] `grok-ops triage` — batch-diagnose a whole directory of logs
+  (`--recursive`, `--pattern`, worst file first, cross-file correlations,
+  binary/unreadable files skipped with a reason)
 - [ ] Optional redaction of IPs, tokens and hostnames before sending to the API
 - [ ] Publish to PyPI
 
