@@ -21,7 +21,7 @@ Feed it a log file (or a single error message) and it returns the likely
 ## Installation
 
 ```bash
-pip install grok-ops        # once published
+pip install grok-ops
 # or from source:
 git clone https://github.com/public-store/grok-ops.git
 cd grok-ops && pip install -e .

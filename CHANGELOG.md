@@ -6,6 +6,8 @@ versioning follows [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-16
+
 ### Added
 - `--redact` on every subcommand — IPs, hostnames and secrets (Bearer/Basic
   credentials, `password=`/`api_key=` assignments, xAI/OpenAI/GitHub/AWS
