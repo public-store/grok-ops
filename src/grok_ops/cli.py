@@ -12,6 +12,7 @@ from .correlation import correlate
 from .follow import FollowDiagnoser, follow_lines
 from .heuristics import Finding, diagnose_text
 from .postmortem import build_postmortem, render_markdown
+from .redact import redact_text
 from .triage import triage_directory
 
 
@@ -20,6 +21,17 @@ def _read_input(source: str) -> str:
         return sys.stdin.read()
     with open(source, "r", encoding="utf-8", errors="replace") as fh:
         return fh.read()
+
+
+def _maybe_redact(text: str, args) -> str:
+    """Apply --redact: strip IPs/tokens/hostnames before analysis or API send."""
+    if not getattr(args, "redact", False):
+        return text
+    result = redact_text(text)
+    if result.total:
+        detail = ", ".join(f"{n} {k}" for k, n in result.counts.items() if n)
+        print(f"note: redacted {result.total} item(s) ({detail})", file=sys.stderr)
+    return result.text
 
 
 def _format_text(findings: list[Finding], source_label: str) -> str:
@@ -59,6 +71,7 @@ def _format_correlations(correlations, findings_by_source) -> str:
 
 
 def _run_analysis(text: str, args, source_label: str) -> int:
+    text = _maybe_redact(text, args)
     if args.dry_run:
         summary = client.dry_run_summary(text, model=args.model)
         if args.json:
@@ -127,6 +140,8 @@ def _run_follow(args) -> int:
         for line in follow_lines(args.input, poll_interval=args.poll_interval,
                                  from_start=args.from_start):
             for finding in diagnoser.feed_line(line):
+                if getattr(args, "redact", False):
+                    finding.evidence = [redact_text(e).text for e in finding.evidence]
                 if args.json:
                     print(json.dumps(
                         {"source": args.input, "mode": "offline",
@@ -182,7 +197,7 @@ def _run_correlate(args) -> int:
                 )
             )
             try:
-                payload["diagnosis"] = client.chat(prompt or "No shared findings.", model=args.model)
+                payload["diagnosis"] = client.chat(_maybe_redact(prompt or "No shared findings.", args), model=args.model)
             except client.GrokError as e:
                 print(f"error: {e}; falling back to offline mode", file=sys.stderr)
                 payload["mode"] = "offline"
@@ -202,7 +217,7 @@ def _run_correlate(args) -> int:
             )
         )
         try:
-            answer = client.chat(prompt or "No shared findings.", model=args.model)
+            answer = client.chat(_maybe_redact(prompt or "No shared findings.", args), model=args.model)
         except client.GrokError as e:
             print(f"error: {e}; falling back to offline mode", file=sys.stderr)
             return 0
@@ -241,7 +256,7 @@ def _run_postmortem(args) -> int:
             )
         )
         try:
-            doc.grok_analysis = client.chat(prompt, model=args.model)
+            doc.grok_analysis = client.chat(_maybe_redact(prompt, args), model=args.model)
         except client.GrokError as e:
             print(f"error: {e}; falling back to offline mode", file=sys.stderr)
 
@@ -318,7 +333,7 @@ def _run_triage(args) -> int:
             )
         )
         try:
-            diagnosis = client.chat(prompt, model=args.model)
+            diagnosis = client.chat(_maybe_redact(prompt, args), model=args.model)
         except client.GrokError as e:
             print(f"error: {e}; falling back to offline mode", file=sys.stderr)
             use_offline = True
@@ -347,6 +362,7 @@ def build_parser() -> argparse.ArgumentParser:
         p = sub.add_parser(name, help=help_text)
         p.add_argument("input", help="log file path or - for stdin" if name == "diagnose" else "the error message text")
         p.add_argument("--offline", action="store_true", help="force offline heuristic mode")
+        p.add_argument("--redact", action="store_true", help="redact IPs, tokens and hostnames before analysis / sending to the API")
         p.add_argument("--dry-run", action="store_true", help="show the request summary without sending it")
         p.add_argument("--json", action="store_true", help="output JSON (JSON Lines with --follow)")
         p.add_argument("--model", default=client.DEFAULT_MODEL, help=f"Grok model (default: {client.DEFAULT_MODEL})")
@@ -361,6 +377,7 @@ def build_parser() -> argparse.ArgumentParser:
     corr = sub.add_parser("correlate", help="Diagnose several log files and merge findings shared across them")
     corr.add_argument("inputs", nargs="+", help="two or more log file paths")
     corr.add_argument("--offline", action="store_true", help="force offline heuristic mode")
+    corr.add_argument("--redact", action="store_true", help="redact IPs, tokens and hostnames before analysis / sending to the API")
     corr.add_argument("--json", action="store_true", help="output JSON")
     corr.add_argument("--model", default=client.DEFAULT_MODEL, help=f"Grok model (default: {client.DEFAULT_MODEL})")
 
@@ -370,6 +387,7 @@ def build_parser() -> argparse.ArgumentParser:
     pm.add_argument("--service", default=None, help="service name used in the default title")
     pm.add_argument("--output", "-o", default=None, help="write the postmortem to this file instead of stdout")
     pm.add_argument("--offline", action="store_true", help="force offline heuristic mode")
+    pm.add_argument("--redact", action="store_true", help="redact IPs, tokens and hostnames before analysis / sending to the API")
     pm.add_argument("--json", action="store_true", help="output JSON")
     pm.add_argument("--model", default=client.DEFAULT_MODEL, help=f"Grok model (default: {client.DEFAULT_MODEL})")
 
@@ -378,6 +396,7 @@ def build_parser() -> argparse.ArgumentParser:
     tr.add_argument("-r", "--recursive", action="store_true", help="also scan subdirectories")
     tr.add_argument("--pattern", default="*.log", help="filename glob to match (default: *.log)")
     tr.add_argument("--offline", action="store_true", help="force offline heuristic mode")
+    tr.add_argument("--redact", action="store_true", help="redact IPs, tokens and hostnames before analysis / sending to the API")
     tr.add_argument("--json", action="store_true", help="output JSON")
     tr.add_argument("--model", default=client.DEFAULT_MODEL, help=f"Grok model (default: {client.DEFAULT_MODEL})")
 
@@ -391,6 +410,7 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--since", default=None, help="time window, e.g. '1h ago'")
     c.add_argument("--priority", "-p", default=None, help="syslog priority, e.g. err")
     c.add_argument("--offline", action="store_true", help="force offline heuristic mode")
+    c.add_argument("--redact", action="store_true", help="redact IPs, tokens and hostnames before analysis / sending to the API")
     c.add_argument("--dry-run", action="store_true", help="show the request summary without sending it")
     c.add_argument("--json", action="store_true", help="output JSON")
     c.add_argument("--model", default=client.DEFAULT_MODEL, help=f"Grok model (default: {client.DEFAULT_MODEL})")

@@ -7,6 +7,13 @@ versioning follows [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `--redact` on every subcommand — IPs, hostnames and secrets (Bearer/Basic
+  credentials, `password=`/`api_key=` assignments, xAI/OpenAI/GitHub/AWS
+  token shapes, JWTs, URL credentials) are replaced before analysis and
+  before anything is sent to the API. The same IP/hostname always maps to
+  the same placeholder (`[IP-1]`, `[HOST-1]`) within a run, so repeated
+  failures stay distinguishable; secrets become `[REDACTED]`. A stderr
+  note reports how many items were redacted.
 - `grok-ops triage <directory> [--recursive] [--pattern GLOB] [--offline]
   [--json] [--model ...]` — batch-diagnose a whole directory of logs with
   the offline heuristic engine: files ranked worst-severity first, a

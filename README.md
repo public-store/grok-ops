@@ -79,6 +79,10 @@ grok-ops diagnose app.log --dry-run
 
 # Use a different model
 grok-ops diagnose app.log --model grok-4-fast
+
+# Redact IPs, tokens and hostnames before analysis / sending to the API
+# (same value -> same placeholder, e.g. [IP-1], [HOST-1]; secrets -> [REDACTED])
+grok-ops diagnose app.log --redact
 ```
 
 Example offline output:
@@ -120,7 +124,8 @@ matching log lines as evidence plus copy-pasteable fix commands.
 - [x] `grok-ops triage` — batch-diagnose a whole directory of logs
   (`--recursive`, `--pattern`, worst file first, cross-file correlations,
   binary/unreadable files skipped with a reason)
-- [ ] Optional redaction of IPs, tokens and hostnames before sending to the API
+- [x] Optional redaction (`--redact`) of IPs, tokens and hostnames before
+  analysis / sending to the API, with consistent placeholders
 - [ ] Publish to PyPI
 
 ## Contributing
