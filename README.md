@@ -126,7 +126,7 @@ matching log lines as evidence plus copy-pasteable fix commands.
   binary/unreadable files skipped with a reason)
 - [x] Optional redaction (`--redact`) of IPs, tokens and hostnames before
   analysis / sending to the API, with consistent placeholders
-- [ ] Publish to PyPI
+- [x] Publish to PyPI
 
 ## Contributing
 

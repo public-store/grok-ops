@@ -22,6 +22,7 @@ classifiers = [
 [project.urls]
 Homepage = "https://github.com/public-store/grok-ops"
 Repository = "https://github.com/public-store/grok-ops"
+Issues = "https://github.com/public-store/grok-ops/issues"
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
